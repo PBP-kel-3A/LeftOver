@@ -54,3 +54,35 @@ def review_api_detail(request, pk):
     elif request.method == "DELETE":
         review.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# Buat cek user pas edit di mobile nanti
+@api_view(["POST"])
+@permission_classes([IsAuthenticatedOrReadOnly])
+def review_api_edit(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if review.user != request.user:
+        return Response(
+            {"detail": "Anda tidak memiliki izin untuk mengubah ulasan ini."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    serializer = ReviewSerializer(review, data=request.data, partial=True)
+    if serializer.is_valid():
+        serializer.save(is_edited=True)
+        return Response(serializer.data)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticatedOrReadOnly])
+def review_api_delete(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if review.user != request.user:
+        return Response(
+            {"detail": "Anda tidak memiliki izin untuk menghapus ulasan ini."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    review.delete()
+    return Response({"status": "deleted"}, status=status.HTTP_200_OK)
