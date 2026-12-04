@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.authtoken.models import Token
 
 
 @api_view(["POST"])
@@ -13,14 +14,19 @@ def login_api(request):
     password = request.data.get("password")
 
     user = authenticate(request, username=username, password=password)
+
     if user is not None:
         if user.is_active:
             auth_login(request, user)
+            token, created = Token.objects.get_or_create(user=user)
             return Response(
                 {
                     "status": True,
                     "message": "Login berhasil!",
                     "username": user.username,
+                    "token" : token.key,
+                    "is_superuser" : user.is_superuser,
+                    "is_staff" : user.is_staff,
                 },
                 status=status.HTTP_200_OK,
             )
