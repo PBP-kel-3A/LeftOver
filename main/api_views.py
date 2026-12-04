@@ -45,7 +45,7 @@ def login_api(request):
 @permission_classes([AllowAny])
 def register_api(request):
     username = request.data.get("username")
-    password = request.data.get("password")
+    password = request.data.get("password1") or request.data.get("password")
     password2 = request.data.get("password2")
 
     if not username or not password:
