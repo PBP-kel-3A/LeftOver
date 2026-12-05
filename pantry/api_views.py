@@ -6,6 +6,7 @@ from rest_framework.decorators import (
 from rest_framework.authentication import (
     BasicAuthentication,
     SessionAuthentication,
+    TokenAuthentication,
 )
 from rest_framework.response import Response
 from rest_framework import status
@@ -18,19 +19,13 @@ from .services import resolve_recipe_keywords
 from .views import DEFAULT_SORT, SORT_OPTIONS
 
 
-class CsrfExemptSessionAuthentication(SessionAuthentication):
-    """Session auth tanpa cek CSRF, khusus untuk klien Flutter.
-
-    CookieRequest (pbp_django_auth) hanya mengirim cookie sesi dan tidak
-    mengirim header X-CSRFToken, jadi POST dari aplikasi mobile akan
-    ditolak 403 oleh SessionAuthentication biasa.
-    """
-
-    def enforce_csrf(self, request):
-        return
-
-
-API_AUTHENTICATION = [CsrfExemptSessionAuthentication, BasicAuthentication]
+# Flutter mengirim header "Authorization: Token <key>" (lihat main.api_views
+# login_api). Session & Basic tetap ada untuk browsable API / pengujian.
+API_AUTHENTICATION = [
+    TokenAuthentication,
+    SessionAuthentication,
+    BasicAuthentication,
+]
 
 
 @api_view(["GET", "POST"])
@@ -172,66 +167,10 @@ def pantry_api_detail(request, pk):
         )
 
 
-# ---------------------------------------------------------------------------
-# Endpoint tambahan untuk Flutter.
-# CookieRequest (pbp_django_auth) hanya punya GET dan POST, jadi edit dan
-# hapus juga disediakan lewat POST.
-# ---------------------------------------------------------------------------
-
 def _unauthorized():
     return Response(
         {"error": "Authentication required."},
         status=status.HTTP_401_UNAUTHORIZED
-    )
-
-
-def _get_user_item(request, pk):
-    try:
-        return PantryItem.objects.get(pk=pk, user=request.user)
-    except PantryItem.DoesNotExist:
-        return None
-
-
-@api_view(["POST"])
-@authentication_classes(API_AUTHENTICATION)
-def pantry_api_edit(request, pk):
-    """Edit sebagian field bahan (setara PATCH) lewat POST."""
-    if not request.user.is_authenticated:
-        return _unauthorized()
-
-    item = _get_user_item(request, pk)
-    if item is None:
-        return Response(
-            {"error": "Pantry item not found."},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    serializer = PantryItemSerializer(item, data=request.data, partial=True)
-    if serializer.is_valid():
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-@api_view(["POST"])
-@authentication_classes(API_AUTHENTICATION)
-def pantry_api_delete(request, pk):
-    """Hapus bahan lewat POST."""
-    if not request.user.is_authenticated:
-        return _unauthorized()
-
-    item = _get_user_item(request, pk)
-    if item is None:
-        return Response(
-            {"error": "Pantry item not found."},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    item.delete()
-    return Response(
-        {"message": "Pantry item deleted successfully."},
-        status=status.HTTP_200_OK
     )
 
 
