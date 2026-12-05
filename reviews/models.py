@@ -9,9 +9,8 @@ class Review(models.Model):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='reviews') #kalau resep di hapus, ulasannya ikut dihapus
     user = models.ForeignKey(User, on_delete=models.CASCADE) # pembuat ulasannya
     
-    # Default bintangnya 0, tapi nanti wajib diisi minimal 1 dan maksimal 5 saat disimpan/divalidasi
+    # Rating wajib diisi antara 1 dan 5.
     rating = models.IntegerField(
-        default=0,
         validators=[MinValueValidator(1), MaxValueValidator(5)] # di cek apakah 1 - 5
     )
     
@@ -56,6 +55,10 @@ class Review(models.Model):
 
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['recipe', 'user'], name='unique_review_recipe_user'),
+            models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name='review_rating_1_to_5'),
+        ]
         ordering = ['-created_at']  # Otomatis urut dari yang paling baru di atas (descending --> ada (-) di awalnya). Menentukan urutan default (bawaan) ketika data diambil dari database melalui QuerySet Django.
 
     def __str__(self):
