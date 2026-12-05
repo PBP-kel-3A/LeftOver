@@ -6,21 +6,30 @@ from rest_framework.decorators import (
 from rest_framework.authentication import (
     BasicAuthentication,
     SessionAuthentication,
+    TokenAuthentication,
 )
 from rest_framework.response import Response
 from rest_framework import status
 
-from django.db.models import Q
+from django.utils import timezone
 
 from .models import PantryItem
 from .serializers import PantryItemSerializer
+from .services import resolve_recipe_keywords
+from .views import DEFAULT_SORT, SORT_OPTIONS
+
+
+# Flutter mengirim header "Authorization: Token <key>" (lihat main.api_views
+# login_api). Session & Basic tetap ada untuk browsable API / pengujian.
+API_AUTHENTICATION = [
+    TokenAuthentication,
+    SessionAuthentication,
+    BasicAuthentication,
+]
 
 
 @api_view(["GET", "POST"])
-@authentication_classes([
-    SessionAuthentication,
-    BasicAuthentication,
-])
+@authentication_classes(API_AUTHENTICATION)
 def pantry_api_list(request):
 
     # Pastikan user sudah login
@@ -53,13 +62,12 @@ def pantry_api_list(request):
                 category__iexact=category.strip()
             )
 
-        # Sorting berdasarkan tanggal kedaluwarsa
+        # Urutan sama dengan pilihan "Sort by" di halaman web:
+        # expiry, expiry_desc, name, recent. Nilai lain -> urutan default.
         sort = request.query_params.get("sort")
-
-        if sort == "expiry":
-            items = items.order_by("expiry_date", "name")
-        elif sort == "name":
-            items = items.order_by("name")
+        if sort not in SORT_OPTIONS:
+            sort = DEFAULT_SORT
+        items = items.order_by(*SORT_OPTIONS[sort][1])
 
         serializer = PantryItemSerializer(
             items,
@@ -93,10 +101,7 @@ def pantry_api_list(request):
 
 
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
-@authentication_classes([
-    SessionAuthentication,
-    BasicAuthentication,
-])
+@authentication_classes(API_AUTHENTICATION)
 def pantry_api_detail(request, pk):
 
     # Pastikan user sudah login
@@ -160,3 +165,65 @@ def pantry_api_detail(request, pk):
             {"message": "Pantry item deleted successfully."},
             status=status.HTTP_200_OK
         )
+
+
+def _unauthorized():
+    return Response(
+        {"error": "Authentication required."},
+        status=status.HTTP_401_UNAUTHORIZED
+    )
+
+
+@api_view(["GET"])
+@authentication_classes(API_AUTHENTICATION)
+def pantry_api_summary(request):
+    """Angka untuk kartu summary: total bahan dan yang kedaluwarsa <= 48 jam."""
+    if not request.user.is_authenticated:
+        return _unauthorized()
+
+    items = PantryItem.objects.filter(user=request.user)
+    return Response(
+        {
+            "total_items": items.count(),
+            "expiring_soon_count": items.expiring_soon().count(),
+        },
+        status=status.HTTP_200_OK
+    )
+
+
+@api_view(["GET"])
+@authentication_classes(API_AUTHENTICATION)
+def pantry_api_find_recipes(request):
+    """Ubah bahan pantry jadi kata kunci untuk filter bahan di katalog resep.
+
+    ?items=1,2,3 -> pakai bahan itu saja; kosong -> semua bahan yang belum
+    kedaluwarsa. Bahan yang sudah kedaluwarsa tidak pernah dipakai.
+    """
+    if not request.user.is_authenticated:
+        return _unauthorized()
+
+    items = PantryItem.objects.filter(
+        user=request.user, expiry_date__gte=timezone.localdate()
+    )
+
+    raw_ids = request.query_params.get("items", "")
+    selected_ids = [int(pk) for pk in raw_ids.split(",") if pk.strip().isdigit()]
+    if selected_ids:
+        items = items.filter(pk__in=selected_ids)
+
+    items = list(items)
+    if not items:
+        return Response(
+            {"keywords": [], "skipped": [], "catalog_empty": False},
+            status=status.HTTP_200_OK
+        )
+
+    result = resolve_recipe_keywords(items)
+    return Response(
+        {
+            "keywords": result.keywords,
+            "skipped": result.skipped,
+            "catalog_empty": result.catalog_empty,
+        },
+        status=status.HTTP_200_OK
+    )
