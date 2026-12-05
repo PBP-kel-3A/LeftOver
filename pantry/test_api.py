@@ -9,6 +9,7 @@ import requests
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.utils import timezone
+from rest_framework.authtoken.models import Token
 
 from recipes.models import Ingredient, Recipe, RecipeIngredient
 
@@ -29,12 +30,23 @@ class PantryApiTestCase(TestCase):
         self.today = timezone.localdate()
         self.alice = User.objects.create_user("alice", password="pw-alice-1")
         self.bob = User.objects.create_user("bob", password="pw-bob-1")
-        # Seperti aplikasi Flutter: cookie sesi saja, tanpa token CSRF
-        self.client = Client(enforce_csrf_checks=True)
-        self.client.force_login(self.alice)
+        # Seperti aplikasi Flutter: header "Authorization: Token <key>"
+        self.client = self.token_client(self.alice)
+
+    @staticmethod
+    def token_client(user):
+        token, _ = Token.objects.get_or_create(user=user)
+        return Client(
+            enforce_csrf_checks=True, HTTP_AUTHORIZATION=f"Token {token.key}"
+        )
 
     def post_json(self, url, data, client=None):
         return (client or self.client).post(
+            url, json.dumps(data), content_type="application/json"
+        )
+
+    def patch_json(self, url, data, client=None):
+        return (client or self.client).patch(
             url, json.dumps(data), content_type="application/json"
         )
 
@@ -72,15 +84,23 @@ class AuthTests(PantryApiTestCase):
         ]:
             with self.subTest(url=url):
                 self.assertEqual(anon.get(url).status_code, 401)
-        for url in [LIST_URL, f"{LIST_URL}{item.pk}/edit/",
-                    f"{LIST_URL}{item.pk}/delete/"]:
-            with self.subTest(url=url):
-                self.assertEqual(self.post_json(url, {}, anon).status_code, 401)
+        detail = f"{LIST_URL}{item.pk}/"
+        self.assertEqual(self.post_json(LIST_URL, {}, anon).status_code, 401)
+        self.assertEqual(self.patch_json(detail, {}, anon).status_code, 401)
+        self.assertEqual(anon.delete(detail).status_code, 401)
         self.assertTrue(PantryItem.objects.filter(pk=item.pk).exists())
 
-    def test_post_without_csrf_token_is_allowed_for_session(self):
+    def test_invalid_token_gets_401(self):
+        bad = Client(HTTP_AUTHORIZATION="Token not-a-real-token")
+        self.assertEqual(bad.get(LIST_URL).status_code, 401)
+
+    def test_token_post_needs_no_csrf(self):
         response = self.post_json(LIST_URL, self.payload())
         self.assertEqual(response.status_code, 201)
+
+    def test_deleted_token_stops_working(self):
+        Token.objects.filter(user=self.alice).delete()
+        self.assertEqual(self.client.get(LIST_URL).status_code, 401)
 
     def test_basic_auth(self):
         self.make_item(user=self.bob, name="Milk")
@@ -95,9 +115,9 @@ class OwnershipTests(PantryApiTestCase):
         url = f"{LIST_URL}{bob_item.pk}/"
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(
-            self.post_json(f"{url}edit/", {"name": "Hacked"}).status_code, 404
+            self.patch_json(url, {"name": "Hacked"}).status_code, 404
         )
-        self.assertEqual(self.post_json(f"{url}delete/", {}).status_code, 404)
+        self.assertEqual(self.client.delete(url).status_code, 404)
         bob_item.refresh_from_db()
         self.assertEqual(bob_item.name, "Milk")
 
@@ -199,39 +219,47 @@ class CreateValidationTests(PantryApiTestCase):
 class EditDeleteTests(PantryApiTestCase):
     def test_partial_edit(self):
         item = self.make_item(category="protein")
-        response = self.post_json(f"{LIST_URL}{item.pk}/edit/", {"quantity": "5"})
+        response = self.patch_json(f"{LIST_URL}{item.pk}/", {"quantity": "5"})
         self.assertEqual(response.status_code, 200)
         item.refresh_from_db()
         self.assertEqual(item.quantity, Decimal("5"))
         self.assertEqual(item.category, "protein")
 
+    def test_full_edit_with_put(self):
+        item = self.make_item()
+        response = self.client.put(
+            f"{LIST_URL}{item.pk}/",
+            json.dumps(self.payload(name="Duck Eggs", quantity="6")),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        item.refresh_from_db()
+        self.assertEqual(item.name, "Duck Eggs")
+
     def test_blank_category_keeps_old_one(self):
         item = self.make_item(category="protein")
-        response = self.post_json(f"{LIST_URL}{item.pk}/edit/", {"category": ""})
+        response = self.patch_json(f"{LIST_URL}{item.pk}/", {"category": ""})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["category"], "protein")
 
     def test_invalid_edit_changes_nothing(self):
         item = self.make_item()
-        response = self.post_json(f"{LIST_URL}{item.pk}/edit/", {"quantity": "0"})
+        response = self.patch_json(f"{LIST_URL}{item.pk}/", {"quantity": "0"})
         self.assertEqual(response.status_code, 400)
         item.refresh_from_db()
         self.assertEqual(item.quantity, Decimal("2"))
 
-    def test_edit_and_delete_need_post(self):
+    def test_post_on_detail_not_allowed(self):
         item = self.make_item()
         self.assertEqual(
-            self.client.get(f"{LIST_URL}{item.pk}/edit/").status_code, 405
-        )
-        self.assertEqual(
-            self.client.get(f"{LIST_URL}{item.pk}/delete/").status_code, 405
+            self.post_json(f"{LIST_URL}{item.pk}/", {}).status_code, 405
         )
 
     def test_delete_twice(self):
         item = self.make_item()
-        url = f"{LIST_URL}{item.pk}/delete/"
-        self.assertEqual(self.post_json(url, {}).status_code, 200)
-        self.assertEqual(self.post_json(url, {}).status_code, 404)
+        url = f"{LIST_URL}{item.pk}/"
+        self.assertIn(self.client.delete(url).status_code, (200, 204))
+        self.assertEqual(self.client.delete(url).status_code, 404)
 
 
 class ListSummaryTests(PantryApiTestCase):
