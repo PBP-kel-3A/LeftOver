@@ -6,6 +6,7 @@ from recipes.models import Recipe
 from .models import Review, ReviewImage
 import cloudinary.uploader
 from django.db.models import Avg, Count
+from django.db import IntegrityError, transaction
 
 # Semua tindakan di cakupan "Reviews" hanya bisa dilakukan akun yang sudah login --> @login_required
 # Semua view di bawah mengembalikan JSON untuk dipakai AJAX.
@@ -60,12 +61,18 @@ def add_review(request, recipe_id):
             if err:
                 return JsonResponse({'success': False, 'error': err}, status=400)
 
-        review = Review.objects.create(
-            recipe=recipe,
-            user=request.user,
-            rating=int(rating),
-            comment=comment
-        )
+        try:
+            with transaction.atomic():
+                review = Review.objects.create(
+                    recipe=recipe,
+                    user=request.user,
+                    rating=int(rating),
+                    comment=comment
+                )
+        except IntegrityError:
+            if Review.objects.filter(recipe=recipe, user=request.user).exists():
+                return JsonResponse({"success": False, "error": "You have already reviewed this recipe!"}, status=400)
+            raise
 
         # loop foto 3 kali
         for img in images[:3]:

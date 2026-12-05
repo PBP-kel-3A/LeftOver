@@ -18,3 +18,9 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+
+
+db_backup_before_migration.sqlite3
+
+# Django collected static files
+/staticfiles/
