@@ -1,0 +1,947 @@
+/* =========================================================
+   PANTRY TRACKER
+   ========================================================= */
+
+.pantry-page {
+    /* Palet utama */
+    --dark-green: #274636;
+    --sage: #74A480;
+    --cream: #F9F7F1;
+    --deep-red: #7C1A0F;
+    --light-green: #D2FFE2;
+    --light-pink: #F9CFCA;
+
+    --deep-red-ink: #5D140B;
+    --deep-red-night: #360C07;
+    --panel: #ECE5D3;
+    --line: #E2D9BD;
+    --card-green: #DDFEE1;
+    --card-pink: #FFE9E6;
+    --tile-green: #3E7458;
+    --ink: #1E1B19;
+    --muted: #6B665E;
+
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A4F47' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    min-height: 100vh;
+    padding: 0 0 4rem;
+    background-color: #FFFFFF;
+    color: var(--ink);
+    font-family: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.pantry-page *,
+.pantry-page *::before,
+.pantry-page *::after {
+    box-sizing: border-box;
+}
+
+/* Lebar konten sama untuk hero dan isi halaman, jadi tepi kirinya lurus */
+.pantry-page .pantry-container {
+    width: min(1280px, calc(100% - 3rem));
+    margin: 0 auto;
+}
+
+/* ---------- Hero ---------- */
+
+.pantry-page .pantry-hero {
+    /* Navbar melayang di atas hero (lihat .navbar di style.css), jadi
+       padding atas dibuat besar agar judul berada di bawah navbar. */
+    padding: clamp(8rem, 13vw, 11.5rem) 0 4.25rem;
+    background: linear-gradient(24deg, #F9F7F1 0%, #74A480 60%, #274636 100%);
+    border-radius: 0 0 56px 56px;
+}
+
+.pantry-page .pantry-hero-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+}
+
+.pantry-page .pantry-title {
+    margin: 0;
+    font-family: "Montserrat", "Plus Jakarta Sans", sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--deep-red-ink);
+}
+
+.pantry-page .pantry-subtitle {
+    max-width: 44rem;
+    margin: 0.75rem 0 0;
+    font-size: 1.08rem;
+    line-height: 1.55;
+    color: #3C4A40;
+}
+
+.pantry-page .pantry-cta {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.95rem 1.6rem;
+    border: 0;
+    border-radius: 999px;
+    background-color: var(--deep-red);
+    color: #fff;
+    font: inherit;
+    font-size: 0.98rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s;
+}
+
+.pantry-page .pantry-cta:hover:not(:disabled) {
+    background-color: var(--deep-red-ink);
+    transform: translateY(-1px);
+}
+
+.pantry-page .pantry-cta:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.pantry-page .pantry-count {
+    min-width: 1.4rem;
+    padding: 0.2rem 0.45rem;
+    border-radius: 999px;
+    background: var(--cream);
+    color: var(--deep-red);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.pantry-page .pantry-count[hidden] {
+    display: none;
+}
+
+.pantry-page .pantry-icon {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+}
+
+/* ---------- Summary ---------- */
+
+.pantry-page .pantry-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.1rem;
+    margin: 2.75rem 0 2.5rem;
+}
+
+.pantry-page .pantry-stat {
+    padding: 1.4rem 1.6rem;
+    border-radius: 24px;
+}
+
+.pantry-page .pantry-stat--total {
+    background: var(--card-green);
+    color: var(--dark-green);
+}
+
+.pantry-page .pantry-stat--soon {
+    background: var(--card-pink);
+    color: var(--deep-red);
+}
+
+.pantry-page .pantry-stat-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.pantry-page .pantry-stat-label {
+    margin: 0.35rem 0 0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.pantry-page .pantry-stat-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.3rem;
+    height: 2.3rem;
+    flex-shrink: 0;
+    border-radius: 10px;
+    color: #fff;
+}
+
+.pantry-page .pantry-stat-icon svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.pantry-page .pantry-stat-icon--green { background: var(--tile-green); }
+.pantry-page .pantry-stat-icon--red   { background: var(--deep-red); }
+
+.pantry-page .pantry-stat-value {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 1rem 0 0.6rem;
+}
+
+.pantry-page .pantry-stat-value strong {
+    font-family: "Montserrat", "Plus Jakarta Sans", sans-serif;
+    font-size: 2.4rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.pantry-page .pantry-stat-value span {
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.pantry-page .pantry-stat-note {
+    display: inline-block;
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+/* Saat ada bahan yang segera kedaluwarsa, catatan tampil sebagai pill */
+.pantry-page .pantry-stat-note--alert {
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    background: var(--deep-red);
+    color: #fff;
+    font-weight: 600;
+    opacity: 1;
+}
+
+/* ---------- Layout utama ---------- */
+
+.pantry-page .pantry-layout {
+    display: grid;
+    grid-template-columns: minmax(300px, 36%) minmax(0, 1fr);
+    gap: 1.35rem;
+    align-items: start;
+}
+
+.pantry-page .pantry-main {
+    min-width: 0;
+}
+
+/* ---------- Panel form ---------- */
+
+.pantry-page .pantry-panel {
+    padding: 1.7rem;
+    background: var(--panel);
+    border-radius: 28px;
+}
+
+.pantry-page .pantry-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0;
+    font-family: "Montserrat", "Plus Jakarta Sans", sans-serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.pantry-page .pantry-title-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+    background: var(--deep-red);
+    color: #fff;
+}
+
+.pantry-page .pantry-title-icon svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.pantry-page .pantry-panel-text {
+    margin: 0.9rem 0 1.3rem;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: #4B4740;
+}
+
+/* ---------- Form ---------- */
+
+.pantry-page .pantry-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.pantry-page .pantry-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+}
+
+.pantry-page .pantry-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.pantry-page .pantry-field label,
+.pantry-page .pantry-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #2E2A26;
+}
+
+.pantry-page .pantry-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.pantry-page .pantry-required {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--deep-red);
+}
+
+.pantry-page .pantry-input {
+    width: 100%;
+    height: 2.9rem;
+    padding: 0 1rem;
+    border: 1px solid #E0D6BA;
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.pantry-page .pantry-input::placeholder {
+    color: #8D9089;
+}
+
+.pantry-page .pantry-input:focus {
+    border-color: var(--sage);
+    box-shadow: 0 0 0 3px rgba(116, 164, 128, 0.3);
+}
+
+.pantry-page select.pantry-input {
+    cursor: pointer;
+    /* Sembunyikan panah bawaan browser, lalu pakai panah sendiri (--select-arrow) */
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.75rem;
+    background-image: var(--select-arrow);
+    background-repeat: no-repeat;
+    background-position: right 1.1rem center;
+    background-size: 1rem;
+}
+
+.pantry-page .pantry-error {
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #B3261E;
+}
+
+.pantry-page .pantry-field-hint {
+    margin: 0;
+    font-size: 0.7rem;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+/* Pilihan storage bergaya tombol (radio yang disembunyikan) */
+.pantry-page .pantry-segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.pantry-page .pantry-segment {
+    display: block;
+    position: relative;
+    cursor: pointer;
+}
+
+.pantry-page .pantry-segment input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    margin: 0;
+    cursor: pointer;
+}
+
+.pantry-page .pantry-segment-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    width: 100%;
+    height: 4.5rem;
+    padding: 0.5rem;
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.pantry-page .pantry-segment-body svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.pantry-page .pantry-segment:hover .pantry-segment-body {
+    background: #F4EFE0;
+}
+
+.pantry-page .pantry-segment input:checked + .pantry-segment-body {
+    background: var(--deep-red);
+    color: #fff;
+}
+
+.pantry-page .pantry-segment input:focus-visible + .pantry-segment-body {
+    outline: 3px solid rgba(116, 164, 128, 0.6);
+    outline-offset: 2px;
+}
+
+/* ---------- Tombol ---------- */
+
+.pantry-page .pantry-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.8rem 1.3rem;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.pantry-page .pantry-btn--block {
+    width: 100%;
+    margin-top: 0.3rem;
+    padding: 1rem;
+}
+
+.pantry-page .pantry-btn--red {
+    background-color: var(--deep-red);
+    color: #fff;
+}
+
+.pantry-page .pantry-btn--red:hover {
+    background-color: var(--deep-red-ink);
+}
+
+.pantry-page .pantry-btn--ghost {
+    background-color: transparent;
+    border-color: #D5CBAE;
+    color: #3F3733;
+}
+
+.pantry-page .pantry-btn--ghost:hover {
+    background-color: #F0EADA;
+}
+
+.pantry-page .pantry-cta:focus-visible,
+.pantry-page .pantry-btn:focus-visible,
+.pantry-page .pantry-chip:focus-visible,
+.pantry-page .pantry-search-btn:focus-visible,
+.pantry-page .pantry-icon-btn:focus-visible,
+.pantry-page .pantry-check:focus-visible {
+    outline: 3px solid rgba(116, 164, 128, 0.7);
+    outline-offset: 2px;
+}
+
+/* ---------- Tombol cari resep (di atas toolbar) ---------- */
+
+.pantry-page .pantry-cta-row {
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+    margin-bottom: 16px;
+}
+
+/* ---------- Toolbar: pencarian, urutan, filter kategori ---------- */
+
+.pantry-page .pantry-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    margin-bottom: 1.1rem;
+    padding: 1rem 1.1rem;
+    background: var(--deep-red);
+    border-radius: 28px;
+}
+
+.pantry-page .pantry-filters {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.pantry-page .pantry-search {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.pantry-page .pantry-search-input {
+    width: 100%;
+    height: 2.75rem;
+    padding: 0 3rem 0 1.1rem;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.88rem;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.pantry-page .pantry-search-input::placeholder {
+    color: #9B948C;
+}
+
+.pantry-page .pantry-search-input:focus,
+.pantry-page .pantry-sort-select:focus-visible {
+    box-shadow: 0 0 0 3px rgba(249, 247, 241, 0.55);
+}
+
+.pantry-page .pantry-search-btn {
+    position: absolute;
+    top: 50%;
+    right: 0.45rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.15s, background-color 0.15s;
+}
+
+.pantry-page .pantry-search-btn:hover {
+    background: #F4EFE0;
+    color: var(--deep-red);
+}
+
+.pantry-page .pantry-search-btn svg {
+    width: 1.05rem;
+    height: 1.05rem;
+}
+
+.pantry-page .pantry-sort {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.75rem;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.pantry-page .pantry-sort-select {
+    height: 2.75rem;
+    padding: 0 2.75rem 0 1.1rem;
+    border: 0;
+    border-radius: 16px;
+    background-color: #fff;
+    background-image: var(--select-arrow);
+    background-repeat: no-repeat;
+    background-position: right 1.1rem center;
+    background-size: 1rem;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.pantry-page .pantry-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.pantry-page .pantry-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.55rem 1.2rem;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.15s;
+}
+
+.pantry-page .pantry-chip:hover {
+    background: #F1ECDD;
+}
+
+.pantry-page .pantry-chip.is-active {
+    background: var(--deep-red-night);
+    color: #fff;
+}
+
+/* ---------- Tabel ---------- */
+
+.pantry-page .pantry-table-card {
+    overflow: hidden;
+    background: #fff;
+    border: 2px solid var(--line);
+    border-radius: 28px;
+}
+
+.pantry-page .pantry-table-scroll {
+    overflow-x: auto;
+}
+
+.pantry-page .pantry-table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.pantry-page .pantry-table th {
+    padding: 1rem 0.7rem;
+    background: var(--panel);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+    color: #3F3A33;
+    white-space: nowrap;
+}
+
+.pantry-page .pantry-table td {
+    padding: 0.85rem 0.7rem;
+    border-top: 1px solid var(--line);
+    text-align: center;
+    vertical-align: middle;
+}
+
+.pantry-page .pantry-table th:first-child,
+.pantry-page .pantry-table td:first-child {
+    padding-left: 1.3rem;
+    text-align: left;
+}
+
+.pantry-page .pantry-table th:last-child,
+.pantry-page .pantry-table td:last-child {
+    padding-right: 1.3rem;
+}
+
+.pantry-page .pantry-table tbody tr:hover td {
+    background: #FDFBF5;
+}
+
+.pantry-page .pantry-th-select,
+.pantry-page .pantry-name label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    cursor: pointer;
+}
+
+.pantry-page .pantry-name-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-weight: 500;
+}
+
+.pantry-page .pantry-name-text small {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.pantry-page .pantry-check {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--dark-green);
+    cursor: pointer;
+}
+
+.pantry-page .pantry-check:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+.pantry-page .pantry-qty b {
+    font-weight: 500;
+}
+
+.pantry-page .pantry-qty,
+.pantry-page .pantry-date {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Pill status ---------- */
+
+.pantry-page .pantry-expiry {
+    white-space: nowrap;
+}
+
+.pantry-page .pantry-status {
+    display: inline-block;
+    padding: 0.28rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.pantry-page .pantry-status--safe {
+    background: var(--light-green);
+    color: #1E6B40;
+}
+
+.pantry-page .pantry-status--soon {
+    background: var(--light-pink);
+    color: #8E1F14;
+}
+
+.pantry-page .pantry-status--expired {
+    background: var(--ink);
+    color: #fff;
+}
+
+.pantry-page .pantry-expiry-date {
+    display: block;
+    margin-top: 0.3rem;
+    font-size: 0.68rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Aksi ---------- */
+
+.pantry-page .pantry-actions {
+    white-space: nowrap;
+}
+
+.pantry-page .pantry-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #5A4F47;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.pantry-page .pantry-icon-btn svg {
+    width: 1.05rem;
+    height: 1.05rem;
+}
+
+.pantry-page .pantry-icon-btn:hover {
+    background: #F1ECDD;
+    color: var(--deep-red);
+}
+
+/* ---------- Kosong & hint ---------- */
+
+.pantry-page .pantry-empty {
+    padding: 2.8rem 1rem !important;
+    text-align: center !important;
+    line-height: 1.7;
+    color: var(--muted);
+}
+
+.pantry-page .pantry-empty strong {
+    color: var(--ink);
+}
+
+.pantry-page .pantry-link {
+    color: var(--deep-red);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.pantry-page .pantry-hint {
+    margin: 0.9rem 0.4rem 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* ---------- Dialog (edit & hapus) ---------- */
+
+.pantry-page .pantry-dialog {
+    width: min(92vw, 420px);
+    padding: 1.6rem 1.5rem 1.4rem;
+    border: 0;
+    border-radius: 24px;
+    background: var(--cream);
+    box-shadow: 0 24px 60px rgba(30, 27, 25, 0.3);
+    color: var(--ink);
+}
+
+.pantry-page .pantry-dialog::backdrop {
+    background: rgba(30, 27, 25, 0.45);
+}
+
+.pantry-page .pantry-dialog--small {
+    width: min(92vw, 380px);
+}
+
+.pantry-page .pantry-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    margin-top: 0.4rem;
+}
+
+.pantry-page .pantry-dialog-text {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    color: #3F3733;
+}
+
+/* ---------- Responsif ---------- */
+
+@media (max-width: 1024px) {
+    .pantry-page .pantry-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Di layar sempit, daftar bahan tampil lebih dulu daripada form */
+    .pantry-page .pantry-main {
+        order: -1;
+    }
+}
+
+@media (max-width: 720px) {
+    .pantry-page .pantry-hero {
+        border-radius: 0 0 36px 36px;
+        padding-bottom: 3rem;
+    }
+
+    .pantry-page .pantry-hero-inner {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .pantry-page .pantry-hero-text {
+        width: 100%;
+    }
+
+    .pantry-page .pantry-title {
+        font-size: 1.75rem;
+    }
+
+    .pantry-page .pantry-container {
+        width: 100%;
+        max-width: 1280px;
+        padding-left: 16px;
+        padding-right: 16px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .pantry-page .pantry-summary {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+        gap: 1rem;
+        margin: 2rem 0;
+    }
+
+    .pantry-page .pantry-stat {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .pantry-page .pantry-subtitle {
+        max-width: 100%;
+        font-size: 1rem;
+    }
+
+    .pantry-page .pantry-panel {
+        padding: 1.3rem;
+    }
+
+    /* Tombol cari resep selebar kolom, pencarian dan urutan menumpuk */
+    .pantry-page .pantry-cta {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .pantry-page .pantry-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .pantry-page .pantry-sort {
+        justify-content: space-between;
+    }
+
+    .pantry-page .pantry-sort-select {
+        flex: 1;
+    }
+
+    .pantry-page .pantry-layout {
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+    }
+
+    .pantry-page .pantry-form-card,
+    .pantry-page .pantry-main {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .pantry-page .pantry-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
