@@ -1,7 +1,11 @@
 from rest_framework.decorators import api_view, authentication_classes
 from rest_framework.response import Response
-from rest_framework.authentication import BasicAuthentication, SessionAuthentication
+from rest_framework.authentication import TokenAuthentication, SessionAuthentication, BasicAuthentication
 from rest_framework import status
+from rest_framework.decorators import permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.authtoken.models import Token
+from rest_framework.authtoken.views import obtain_auth_token
 from django.db.models import Q
 
 from .models import Recipe
@@ -10,7 +14,7 @@ from .serializers import RecipeSerializer
 
 
 @api_view(["GET", "POST"])
-@authentication_classes([SessionAuthentication, BasicAuthentication,])
+@authentication_classes([TokenAuthentication,SessionAuthentication, BasicAuthentication,])
 def recipe_api_list(request):
     if request.method == "GET":
         recipes = Recipe.objects.prefetch_related(
@@ -81,7 +85,7 @@ def recipe_api_list(request):
 
 
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication,])
+@authentication_classes([TokenAuthentication,SessionAuthentication, BasicAuthentication,])
 def recipe_api_detail(request, pk):
     try:
         recipe = Recipe.objects.prefetch_related(
@@ -147,3 +151,15 @@ def recipe_api_detail(request, pk):
             status=status.HTTP_200_OK
         )
 
+@api_view(["POST"])
+def api_login(request):
+    return obtain_auth_token(request)
+
+
+@api_view(["POST"])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def api_logout(request):
+    request.auth.delete()
+
+    return Response(status=status.HTTP_204_NO_CONTENT)

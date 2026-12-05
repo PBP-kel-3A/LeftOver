@@ -1,45 +1,67 @@
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
 from django.contrib.auth.models import User
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.authtoken.models import Token
+from rest_framework.authentication import TokenAuthentication
+
+
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@authentication_classes([])
 def login_api(request):
     username = request.data.get("username")
     password = request.data.get("password")
 
-    user = authenticate(request, username=username, password=password)
-    if user is not None:
-        if user.is_active:
-            auth_login(request, user)
-            return Response(
-                {
-                    "status": True,
-                    "message": "Login berhasil!",
-                    "username": user.username,
-                },
-                status=status.HTTP_200_OK,
-            )
+    user = authenticate(
+        request,
+        username=username,
+        password=password,
+    )
+
+    if user is None:
         return Response(
-            {"status": False, "message": "Akun dinonaktifkan."},
+            {
+                "status": False,
+                "message": "Username atau password salah.",
+            },
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
+    if not user.is_active:
+        return Response(
+            {
+                "status": False,
+                "message": "Akun dinonaktifkan.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    token, created = Token.objects.get_or_create(user=user)
+
     return Response(
-        {"status": False, "message": "Username atau password salah."},
-        status=status.HTTP_401_UNAUTHORIZED,
+        {
+            "status": True,
+            "message": "Login berhasil!",
+            "username": user.username,
+            "token": token.key,
+            "is_superuser": user.is_superuser,
+            "is_staff": user.is_staff,
+        },
+        status=status.HTTP_200_OK,
     )
+
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def register_api(request):
     username = request.data.get("username")
-    password = request.data.get("password")
+    password = request.data.get("password1") or request.data.get("password")
     password2 = request.data.get("password2")
 
     if not username or not password:
@@ -71,11 +93,13 @@ def register_api(request):
     )
 
 
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@authentication_classes([TokenAuthentication])
 def logout_api(request):
     username = request.user.username
-    auth_logout(request)
+    request.auth.delete()
     return Response(
         {
             "status": True,
