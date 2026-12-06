@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from .models import PantryItem
 from .serializers import PantryItemSerializer
-from .services import resolve_recipe_keywords
+from .services import catalog_ingredient_names, resolve_recipe_keywords
 from .views import DEFAULT_SORT, SORT_OPTIONS
 
 
@@ -225,5 +225,20 @@ def pantry_api_find_recipes(request):
             "skipped": result.skipped,
             "catalog_empty": result.catalog_empty,
         },
+        status=status.HTTP_200_OK
+    )
+
+
+@api_view(["GET"])
+@authentication_classes(API_AUTHENTICATION)
+def pantry_api_ingredient_names(request):
+    """Saran nama bahan untuk kolom "Ingredient Name" (sama dengan <datalist>
+    di halaman web): daftar bahan TheMealDB (cache 24 jam), atau bahan di
+    katalog resep lokal kalau TheMealDB tidak bisa dihubungi."""
+    if not request.user.is_authenticated:
+        return _unauthorized()
+
+    return Response(
+        {"names": catalog_ingredient_names()},
         status=status.HTTP_200_OK
     )
