@@ -7,6 +7,7 @@ from unittest import mock
 
 import requests
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import Client, TestCase
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -352,3 +353,36 @@ class SortOptionsTests(PantryApiTestCase):
         # Tidak peka huruf besar/kecil, sama seperti web
         self.assertEqual(names("name"), ["apple", "Beef", "carrot"])
         self.assertEqual(names("recent")[0], "carrot")
+
+
+class IngredientNamesApiTests(PantryApiTestCase):
+    URL = f"{LIST_URL}ingredient-names/"
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def test_needs_login(self):
+        self.assertEqual(Client().get(self.URL).status_code, 401)
+
+    @mock.patch("pantry.services.requests.get")
+    def test_returns_themealdb_names_sorted(self, fake_get):
+        fake_get.return_value.json.return_value = {
+            "meals": [
+                {"strIngredient": "Eggs"},
+                {"strIngredient": "egg White"},
+                {"strIngredient": " Chicken "},
+                {"strIngredient": ""},
+            ]
+        }
+        data = self.client.get(self.URL).json()
+        self.assertEqual(data["names"], ["Chicken", "egg White", "Eggs"])
+
+    @offline_catalog
+    def test_falls_back_to_local_catalog(self):
+        recipe = Recipe.objects.create(name="Omelette")
+        RecipeIngredient.objects.create(
+            recipe=recipe, ingredient=Ingredient.objects.create(name="Eggs")
+        )
+        data = self.client.get(self.URL).json()
+        self.assertEqual(data["names"], ["Eggs"])
