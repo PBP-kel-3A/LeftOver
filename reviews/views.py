@@ -80,7 +80,7 @@ def add_review(request, recipe_id):
                 # Upload ke Cloudinary
                 upload_result = cloudinary.uploader.upload(img)
                 image_url = upload_result.get('secure_url')
-                
+
                 # Simpan URL Cloudinary ke database
                 ReviewImage.objects.create(
                     review=review,
@@ -142,7 +142,7 @@ def edit_review(request, review_id):
                     # Upload ke Cloudinary dan ambil secure_url-nya
                     upload_result = cloudinary.uploader.upload(img)
                     image_url = upload_result.get('secure_url')
-                    
+
                     # Simpan URL Cloudinary ke model ReviewImage
                     ReviewImage.objects.create(
                         review=review,
@@ -167,13 +167,11 @@ def edit_review(request, review_id):
         # Kirim HTML ulasan yang sudah diperbarui untuk menggantikan kartu lama di halaman
         html = render_to_string('reviews/_review_item.html', {'review': review}, request=request)
         return JsonResponse({'success': True, 'html': html, 'avg_rating': avg_val, 'review_count':stats['review_count']})
-    
+
     return JsonResponse({'success': False, 'error': 'Invalid method'}, status=400)
 
 
 # Hapus ulasan milik user yang sedang login
-@login_required(login_url='main:login')
-
 @login_required(login_url='main:login')
 def delete_review(request, review_id):
     if request.method == 'POST':
@@ -210,3 +208,17 @@ def delete_review(request, review_id):
         'success': False,
         'error': 'Invalid method',
     }, status=400)
+
+
+@login_required(login_url='main:login')
+def delete_review_image(request, review_id, image_id):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Invalid method'}, status=405)
+    with transaction.atomic():
+        review = get_object_or_404(Review.objects.select_for_update(), pk=review_id, user=request.user)
+        image = get_object_or_404(ReviewImage, pk=image_id, review=review)
+        image.delete()
+        review.is_edited = True
+        review.save(update_fields=['is_edited', 'updated_at'])
+    html = render_to_string('reviews/_review_item.html', {'review': review}, request=request)
+    return JsonResponse({'success': True, 'html': html})

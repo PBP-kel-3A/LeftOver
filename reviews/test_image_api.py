@@ -433,7 +433,7 @@ class ReviewImageApiTests(APITestCase):
         self.assertEqual(review.images.count(), 0)
         destroy.assert_not_called()
 
-   
+
     @patch("cloudinary.uploader.destroy")
     def test_recipe_deletion_cleans_review_photos(self, destroy):
         review = self.create_review()

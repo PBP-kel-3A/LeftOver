@@ -16,7 +16,7 @@ class ReviewModelsTestCase(TestCase):
         self.user = User.objects.create_user(username='testuser', password='password123')
         # Sesuai model recipes asli, hanya 'name' yang wajib
         self.recipe = Recipe.objects.create(name='Ayam Goreng')
-        
+
         self.review = Review.objects.create(
             recipe=self.recipe,
             user=self.user,
@@ -84,10 +84,10 @@ class ReviewViewsTestCase(TestCase):
     def setUp(self):
         self.user_eli = User.objects.create_user(username='eli', password='password123')
         self.user_hacker = User.objects.create_user(username='hacker', password='password123')
-        
+
         # Sekali lagi, gunakan parameter yang valid untuk Recipe
         self.recipe = Recipe.objects.create(name='Nasi Goreng Test')
-        
+
         self.review = Review.objects.create(
             recipe=self.recipe,
             user=self.user_eli,
@@ -132,7 +132,7 @@ class ReviewViewsTestCase(TestCase):
         mock_cloudinary_upload.return_value = {'secure_url': 'http://dummy.com/img.jpg'}
         self.client.login(username='hacker', password='password123')
         url = reverse('reviews:add_review', args=[self.recipe.id])
-        
+
         response = self.client.post(url, {
             'rating': 5,
             'comment': 'Wah mantap!',
@@ -144,7 +144,7 @@ class ReviewViewsTestCase(TestCase):
         self.assertTrue(data['success'])
         self.assertEqual(data['avg_rating'], 4.5)
         self.assertEqual(data['review_count'], 2)
-        
+
         new_review = Review.objects.get(user=self.user_hacker)
         self.assertEqual(new_review.images.first().image, 'http://dummy.com/img.jpg')
 
@@ -239,7 +239,7 @@ class ReviewViewsTestCase(TestCase):
         self.client.login(username='hacker', password='password123')
         url = reverse('reviews:add_review', args=[self.recipe.id])
         # Bikin file bohongan ukuran 2MB lebih sedikit
-        large_content = b'0' * (2 * 1024 * 1024 + 10) 
+        large_content = b'0' * (2 * 1024 * 1024 + 10)
         large_image = SimpleUploadedFile("large.jpg", large_content, content_type="image/jpeg")
         response = self.client.post(url, {'rating': 5, 'images': [large_image]})
         self.assertEqual(response.status_code, 400)
@@ -274,7 +274,7 @@ class ReviewViewsTestCase(TestCase):
         mock_upload.return_value = {'secure_url': 'http://dummy.com/img2.jpg'}
         self.client.login(username='eli', password='password123')
         url = reverse('reviews:edit_review', args=[self.review.id])
-        
+
         # 1. Edit dan berhasil tambah 2 gambar
         response = self.client.post(url, {'rating': 4, 'images': [self.mock_image, self.mock_image]})
         self.assertEqual(response.status_code, 200)
@@ -294,3 +294,30 @@ class ReviewViewsTestCase(TestCase):
         response = self.client.post(url, {'rating': 4, 'images': [self.mock_image]})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()['error'], 'This review already has 3 photos. Delete existing photos first to add new ones.')
+
+    @patch('cloudinary.uploader.destroy')
+    def test_delete_review_image_owner(self, destroy):
+        image = ReviewImage.objects.create(review=self.review, image='https://example.com/photo.png', public_id='photo_test')
+        self.client.force_login(self.user_eli)
+        url = reverse('reviews:delete_review_image', args=[self.review.pk, image.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['success'])
+        self.assertFalse(ReviewImage.objects.filter(pk=image.pk).exists())
+        self.review.refresh_from_db()
+        self.assertTrue(self.review.is_edited)
+        destroy.assert_called_once_with('photo_test', resource_type='image', invalidate=True)
+
+    def test_delete_review_image_permissions(self):
+        image = ReviewImage.objects.create(review=self.review, image='https://example.com/photo.png')
+        url = reverse('reviews:delete_review_image', args=[self.review.pk, image.pk])
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.client.force_login(self.user_hacker)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.client.force_login(self.user_eli)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.user_eli)
+        self.assertEqual(csrf_client.post(url).status_code, 403)
+        self.assertTrue(ReviewImage.objects.filter(pk=image.pk).exists())
