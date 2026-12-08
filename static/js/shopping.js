@@ -100,11 +100,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
         post(addForm.action, new FormData(addForm))
             .then(function (data) {
-                list.insertAdjacentHTML("afterbegin", data.html);
+                // Nama sama (huruf besar/kecil bebas): server menambah jumlah
+                // barang yang sudah ada, jadi ganti baris lamanya saja.
+                const existing = list.querySelector('.shop-item[data-id="' + data.id + '"]');
+                if (data.merged && existing) {
+                    existing.outerHTML = data.html;
+                } else {
+                    list.insertAdjacentHTML("afterbegin", data.html);
+                }
                 addForm.reset();
                 nameInput.focus();
                 refresh();
-                showToast(data.name + " ditambahkan ke daftar belanja.");
+                showToast(data.merged
+                    ? "Jumlah " + data.name + " ditambah jadi " + data.quantity + "."
+                    : data.name + " ditambahkan ke daftar belanja.");
             })
             .catch(function (error) { showToast(error.message, true); })
             .finally(function () { submitBtn.disabled = false; });
