@@ -32,6 +32,7 @@ urlpatterns = [
     path("api/", include("main.api_urls")),
     path("api/", include("pantry.api_urls")),
     path("api/", include("favorites.api_urls")),
+    path("api/", include("shopping.api_urls")),
 ]
 
 if settings.DEBUG:

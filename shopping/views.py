@@ -1,21 +1,14 @@
-from datetime import timedelta
-
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
-from django.utils import timezone
 from django.views.decorators.http import require_POST
-
-from pantry.models import PantryItem
 
 from .forms import ShoppingItemForm
 from .models import ShoppingItem
+from .services import QuantityTooLong, add_or_merge, transfer_purchased_to_pantry
 
 LOGIN_URL = "main:login"
-# Perkiraan kedaluwarsa untuk bahan yang baru dibeli, bisa diedit di Pantry
-DEFAULT_SHELF_LIFE_DAYS = 7
 
 
 def _first_error(form):
@@ -52,13 +45,26 @@ def shopping_add(request):
     if not form.is_valid():
         return JsonResponse({"success": False, "error": _first_error(form)}, status=400)
 
-    item = form.save(commit=False)
-    item.user = request.user
-    item.save()
+    # "tahu", "Tahu", dan "TAHU" dianggap sama: jumlahnya ditambah
+    try:
+        item, merged = add_or_merge(
+            request.user,
+            form.cleaned_data["name"],
+            form.cleaned_data["quantity"],
+        )
+    except QuantityTooLong as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
 
     # Kirim potongan HTML supaya JS bisa langsung menampilkan barang baru
     html = render_to_string("shopping/_shopping_item.html", {"item": item}, request=request)
-    return JsonResponse({"success": True, "html": html, "name": item.name})
+    return JsonResponse({
+        "success": True,
+        "html": html,
+        "id": item.pk,
+        "name": item.name,
+        "quantity": item.quantity,
+        "merged": merged,
+    })
 
 
 @login_required(login_url=LOGIN_URL)
@@ -86,35 +92,14 @@ def shopping_delete(request, pk):
 @require_POST
 def transfer_to_pantry(request):
     """Pindahkan semua barang yang sudah dicoret ke Pantry Tracker."""
-    purchased = list(
-        ShoppingItem.objects.filter(user=request.user, is_purchased=True)
-    )
-    if not purchased:
+    moved_ids = transfer_purchased_to_pantry(request.user)
+    if not moved_ids:
         return JsonResponse(
             {"success": False, "error": "Belum ada barang yang dicoret."}, status=400
         )
 
-    expiry = timezone.localdate() + timedelta(days=DEFAULT_SHELF_LIFE_DAYS)
-    pantry_items = []
-    for item in purchased:
-        quantity, unit = item.pantry_quantity()
-        pantry_items.append(
-            PantryItem(
-                user=request.user,
-                name=item.name,
-                quantity=quantity,
-                unit=unit,
-                expiry_date=expiry,
-            )
-        )
-
-    # Simpan ke pantry dan hapus dari daftar belanja sekaligus
-    with transaction.atomic():
-        PantryItem.objects.bulk_create(pantry_items)
-        ShoppingItem.objects.filter(pk__in=[item.pk for item in purchased]).delete()
-
     return JsonResponse({
         "success": True,
-        "moved_ids": [item.pk for item in purchased],
-        "count": len(purchased),
+        "moved_ids": moved_ids,
+        "count": len(moved_ids),
     })
