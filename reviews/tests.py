@@ -170,19 +170,41 @@ class ReviewViewsTestCase(TestCase):
         response = self.client.post(url)
         self.assertEqual(response.status_code, 404)
 
-    @patch('cloudinary.uploader.destroy')
+    @patch("cloudinary.uploader.destroy")
     def test_delete_review_success(self, mock_cloudinary_destroy):
-        ReviewImage.objects.create(review=self.review, image='http://res.cloudinary.com/dummy/image.jpg')
-        self.client.login(username='eli', password='password123')
-        url = reverse('reviews:delete_review', args=[self.review.id])
-        response = self.client.post(url)
-        
+        ReviewImage.objects.create(
+            review=self.review,
+            image="http://res.cloudinary.com/dummy/image.jpg",
+            public_id="dummy_review_photo",
+        )
+
+        self.client.login(
+            username="eli",
+            password="password123",
+        )
+
+        url = reverse(
+            "reviews:delete_review",
+            args=[self.review.id],
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url)
+
         self.assertEqual(response.status_code, 200)
+
         data = response.json()
-        self.assertTrue(data['success'])
-        self.assertEqual(data['review_count'], 0)
+
+        self.assertTrue(data["success"])
+        self.assertEqual(data["review_count"], 0)
         self.assertEqual(Review.objects.count(), 0)
-        mock_cloudinary_destroy.assert_called()
+        self.assertEqual(ReviewImage.objects.count(), 0)
+
+        mock_cloudinary_destroy.assert_called_once_with(
+            "dummy_review_photo",
+            resource_type="image",
+            invalidate=True,
+        )
 
     # ==========================================
     # 3. TEST: COVERAGE TAMBAHAN (EDGE CASES)

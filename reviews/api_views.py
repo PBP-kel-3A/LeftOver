@@ -22,9 +22,7 @@ from .image_service import (
     validate_images,
     upload_images,
     cleanup_uploaded_images,
-    delete_cloudinary_images,
 )
-
 
 @api_view(["GET", "POST"])
 @authentication_classes([TokenAuthentication])
@@ -149,17 +147,7 @@ def _delete_review(review):
             pk=review.pk,
         )
 
-        public_ids = list(
-            review.images.values_list(
-                "public_id", flat=True
-            )
-        )
-
         review.delete()
-
-        transaction.on_commit(
-            lambda: delete_cloudinary_images(public_ids)
-        )
 
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
 @authentication_classes([TokenAuthentication])
@@ -226,6 +214,7 @@ def review_api_delete(request, pk):
 
 
 
+
 @api_view(["DELETE"])
 @authentication_classes([TokenAuthentication])
 @permission_classes([IsAuthenticatedOrReadOnly])
@@ -253,16 +242,11 @@ def review_image_delete(request, pk, image_id):
             review=review,
         )
 
-        public_id = image.public_id
         image.delete()
 
         review.is_edited = True
         review.save(
             update_fields=["is_edited", "updated_at"]
-        )
-
-        transaction.on_commit(
-            lambda: delete_cloudinary_images([public_id])
         )
 
     return Response(status=status.HTTP_204_NO_CONTENT)

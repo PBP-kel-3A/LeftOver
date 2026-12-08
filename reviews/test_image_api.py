@@ -432,3 +432,49 @@ class ReviewImageApiTests(APITestCase):
         self.assertEqual(response.status_code, 204)
         self.assertEqual(review.images.count(), 0)
         destroy.assert_not_called()
+
+   
+    @patch("cloudinary.uploader.destroy")
+    def test_recipe_deletion_cleans_review_photos(self, destroy):
+        review = self.create_review()
+
+        ReviewImage.objects.create(
+            review=review,
+            image=self.upload_result()["secure_url"],
+            public_id="recipe_review_photo",
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.recipe.delete()
+
+        self.assertEqual(Review.objects.count(), 0)
+        self.assertEqual(ReviewImage.objects.count(), 0)
+
+        destroy.assert_called_once_with(
+            "recipe_review_photo",
+            resource_type="image",
+            invalidate=True,
+        )
+
+    @patch("cloudinary.uploader.destroy")
+    def test_user_deletion_cleans_review_photos(self, destroy):
+        review = self.create_review()
+        owner = review.user
+
+        ReviewImage.objects.create(
+            review=review,
+            image=self.upload_result()["secure_url"],
+            public_id="user_review_photo",
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            owner.delete()
+
+        self.assertEqual(Review.objects.count(), 0)
+        self.assertEqual(ReviewImage.objects.count(), 0)
+
+        destroy.assert_called_once_with(
+            "user_review_photo",
+            resource_type="image",
+            invalidate=True,
+        )

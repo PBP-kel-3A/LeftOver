@@ -173,47 +173,40 @@ def edit_review(request, review_id):
 
 # Hapus ulasan milik user yang sedang login
 @login_required(login_url='main:login')
+
+@login_required(login_url='main:login')
 def delete_review(request, review_id):
-    review = get_object_or_404(Review, pk=review_id, user=request.user)
-
-    # Hanya boleh lewat POST supaya tidak terhapus hanya karena membuka sebuah link
     if request.method == 'POST':
-        # Simpan recipe sebelum ulasan dihapus
-        recipe = review.recipe
+        with transaction.atomic():
+            review = get_object_or_404(
+                Review.objects.select_for_update(),
+                pk=review_id,
+                user=request.user,
+            )
 
-        # Hapus foto-foto terkait dari Cloudinary-nya
-        for img in review.images.all():
-            if img.image:
-                try:
-                    # format URL: https://res.cloudinary.com/.../image/upload/v12345678/folder_name/filename.jpg
-                    url_parts = str(img.image).split('/')
-                    file_with_ext = url_parts[-1]
-                    file_name, _ = file_with_ext.rsplit('.', 1)
-                    
-                    if 'review_images' in str(img.image):
-                        public_id = f"review_images/{file_name}"
-                    else:
-                        public_id = file_name
-                    # delete file fisik yang ada di Cloudinary juga
-                    cloudinary.uploader.destroy(public_id)
-                except Exception as e:
-                    print(f"Cloudinary deletion error: {e}")
+            recipe = review.recipe
+            review.delete()
 
-        # Hapus data ulasan dari database (ReviewImage akan ikut terhapus otomatis karena CASCADE)
-        review.delete()
-
-        # Hitung avg rating n jumlah review terbaru untuk resep ini
         stats = Review.objects.filter(recipe=recipe).aggregate(
             avg_rating=Avg('rating'),
-            review_count=Count('id')
+            review_count=Count('id'),
         )
-        avg_val = round(stats['avg_rating'], 1) if stats['avg_rating'] else 0
+
+        avg_val = (
+            round(stats['avg_rating'], 1)
+            if stats['avg_rating']
+            else 0
+        )
+
         total_count = stats['review_count'] or 0
 
         return JsonResponse({
             'success': True,
             'avg_rating': avg_val,
-            'review_count': total_count
+            'review_count': total_count,
         })
-        
-    return JsonResponse({'success': False, 'error': 'Invalid method'}, status=400)
+
+    return JsonResponse({
+        'success': False,
+        'error': 'Invalid method',
+    }, status=400)
