@@ -82,7 +82,11 @@ def add_review(request, recipe_id):
                 image_url = upload_result.get('secure_url')
                 
                 # Simpan URL Cloudinary ke database
-                ReviewImage.objects.create(review=review, image=image_url)
+                ReviewImage.objects.create(
+                    review=review,
+                    image=image_url,
+                    public_id=upload_result.get("public_id", ""),
+                )
             except Exception as e:
                 print(f"Cloudinary upload error: {e}")
                 continue
@@ -140,7 +144,11 @@ def edit_review(request, review_id):
                     image_url = upload_result.get('secure_url')
                     
                     # Simpan URL Cloudinary ke model ReviewImage
-                    ReviewImage.objects.create(review=review, image=image_url)
+                    ReviewImage.objects.create(
+                        review=review,
+                        image=image_url,
+                        public_id=upload_result.get("public_id", ""),
+                    )
                 except Exception as e:
                     print(f"Cloudinary upload error: {e}")
                     continue

@@ -74,5 +74,12 @@ class ReviewImage(models.Model):
     # kalau di deploy ke pws nanti harus upload ulang ulang gitu karena ga muncul lagi
     image = models.URLField(max_length=500)
 
+    # ID aset untuk penghapusan foto di Cloudinary
+    public_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
     def __str__(self):
         return f"Foto ulasan oleh {self.review.user.username}"
