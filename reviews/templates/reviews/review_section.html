@@ -1,6 +1,6 @@
 <!-- BAGIAN ULASAN & TIPS MEMASAK -->
 <div class="mt-10 bg-white rounded-3xl p-6 md:p-8 shadow-sm ring-1 ring-black/5">
-    
+
     <!-- Header & Tombol Buka Modal -->
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-5 mb-6">
         <div>
@@ -22,7 +22,7 @@
 
         <div class="flex flex-wrap items-center gap-3">
             {% if user.is_authenticated %}
-                <button type="button" onclick="openAddReviewModal()" class="px-4 py-2.5 rounded-xl bg-[#7C1A0F] hover:bg-[#65140B] text-white font-semibold text-xs transition shadow-xs cursor-pointer">
+                <button id="writeReviewBtn" data-current-user="{{ user.pk }}" hidden type="button" onclick="openAddReviewModal()" class="px-4 py-2.5 rounded-xl bg-[#7C1A0F] hover:bg-[#65140B] text-white font-semibold text-xs transition shadow-xs cursor-pointer">
                     + Write a Review & Tips
                 </button>
             {% else %}
@@ -78,7 +78,7 @@
             <!-- Upload Foto (Tanpa Teks Nama File Bawaan Browser, Maksimal 3 Foto) -->
             <div class="mb-4">
                 <label class="block text-xs font-bold text-[#26382D] mb-1.5">Photos of Your Dish (Up to 3 Photos)</label>
-                
+
                 <!-- Tombol Kustom pengganti file input standar agar bersih dari nama file -->
                 <div class="flex items-center gap-3">
                     <label id="pickPhotoLabel" for="imageInput" class="px-4 py-2 rounded-xl bg-[#315D47]/10 text-[#315D47] font-semibold text-xs hover:bg-[#315D47]/20 transition cursor-pointer select-none">
@@ -88,8 +88,8 @@
                 </div>
 
                 <!-- Input asli disembunyikan total agar tidak memunculkan teks nama file bawaan -->
-                <input type="file" name="images" id="imageInput" accept="image/*" multiple class="hidden">
-                <p class="text-[11px] text-[#65756A] mt-1.5">You can select up to 3 photos.</p>
+                <input type="file" name="images" id="imageInput" accept="image/jpeg,image/png,image/webp" multiple class="hidden">
+                <p class="text-[11px] text-[#65756A] mt-1.5">Up to 3 photos, 2 MB each (JPG, PNG, WebP).</p>
             </div>
 
             <!-- Container Pratinjau Foto Langsung dengan Tombol Silang (X) -->
@@ -121,7 +121,7 @@
 </div>
 
 <!-- MODAL LIGHTBOX FOTO FULL LAYAR -->
-<div id="imageLightboxModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50 p-4" onclick="closeImageLightbox()">
+<div id="imageLightboxModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-[60] p-4" onclick="closeImageLightbox()">
     <div class="relative max-w-4xl max-h-screen w-full flex items-center justify-center">
         <button type="button" onclick="closeImageLightbox()" class="absolute top-4 right-4 text-white bg-black/60 hover:bg-black w-10 h-10 rounded-full flex items-center justify-center text-xl font-bold transition cursor-pointer z-10">✕</button>
         <img id="lightboxImage" src="" alt="Enlarged review photo" class="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl">
@@ -131,15 +131,46 @@
 <!-- SCRIPT MODAL, BINTANG, LIVE PREVIEW, & LIGHTBOX -->
 <script>
     // let --> nilai variabelnya bisa diubah-ubah
+    let reviewBusy = false;
+    let deleteBusy = false;
+
+    function setFormBusy(form, busy, message = "") {
+        const submit = form.querySelector('button[type="submit"]');
+        if (busy) {
+            submit.dataset.originalLabel = submit.textContent;
+            submit.textContent = "";
+            const spinner = document.createElement("span");
+            spinner.className = "inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin mr-2 align-middle";
+            spinner.setAttribute("aria-hidden", "true");
+            submit.append(spinner, document.createTextNode(message));
+        } else {
+            submit.textContent = submit.dataset.originalLabel;
+        }
+        form.setAttribute("aria-busy", String(busy));
+        form.querySelectorAll("button, textarea, input").forEach(control => {
+            if (busy) {
+                control.dataset.wasDisabled = String(control.disabled);
+                control.disabled = true;
+            } else if (control.dataset.wasDisabled !== undefined) {
+                control.disabled = control.dataset.wasDisabled === "true";
+                delete control.dataset.wasDisabled;
+            }
+        });
+        submit.classList.toggle("opacity-70", busy);
+        submit.classList.toggle("cursor-not-allowed", busy);
+    }
+
     let selectedRating = 0; //rating bintang yang sedang dipilih di modal (0 = belum memilih)
     let editingReviewId = null; //id ulasan yang sedang diedit; null berarti modal dalam mode "tambah"
     let deletingReviewId = null; // id ulasan yang menunggu konfirmasi hapus
+    let existingPhotos = [];
+    let previewGeneration = 0;
     let currentExistingImages = 0; // Menyimpan jumlah foto yang sudah tersimpan sebelumnya
     // const -> nilainya tetap/konstan
     const addReviewUrl = "{% url 'reviews:add_review' recipe.id %}"; // URL tambah ulasan, ditulis Django saat render (mis. /reviews/add/5/)
     let dataTransferFiles = new DataTransfer(); // wadah file buatan sendiri supaya foto bisa ditambah bertahap dan dihapus satu per satu
     // Mewarnai bintang sesuai dengan jumlah "count"-nya
-    function renderStars(count) { 
+    function renderStars(count) {
         const stars = document.querySelectorAll('#starContainer .star-btn'); // ambil kelima elemen bintang di modal
         stars.forEach((star, idx) => { // idx dari 0
             star.classList.toggle('text-yellow-400', idx < count);
@@ -148,18 +179,31 @@
     }
     // dipanggil saat bintangnya di klik : nyimpan nilai ke variabel
     function selectStar(val) {
+        if (reviewBusy) return;
         selectedRating = val; // simpan ke variabel
         document.getElementById('ratingInput').value = val; //simpan juga ke input tersembunyi di form
         document.getElementById('ratingLabel').innerText = val + " out of 5 stars"; // ganti teks keterangan
         document.getElementById('ratingErrorMsg').classList.add('hidden');
         renderStars(val); // warnai bintang sesuai pilihan
     }
-    
-    function hoverStar(val) { renderStars(val); } //warnai sementara 
+
+    function hoverStar(val) { if (!reviewBusy) renderStars(val); } //warnai sementara
     function resetStarHover() { renderStars(selectedRating); } // reset kalo ga ngenain bintangnya
 
+    function updateWriteReviewButton() {
+        const button = document.getElementById('writeReviewBtn');
+        if (!button) return;
+        const hasReviewed = Array.from(document.querySelectorAll(
+            '#reviewListContainer [data-review-owner]'
+        )).some(item => item.dataset.reviewOwner === button.dataset.currentUser);
+        button.hidden = hasReviewed;
+    }
+
     function openAddReviewModal() {
+        updateWriteReviewButton();
+        if (reviewBusy || document.getElementById('writeReviewBtn')?.hidden) return;
         editingReviewId = null;
+        existingPhotos = [];
         currentExistingImages = 0; // Mode tambah: foto lama 0
         document.getElementById('reviewModalTitle').innerText = "Share Your Cooking Experience";
         document.getElementById('commentInput').value = "";
@@ -173,8 +217,10 @@
     }
 
     function openEditReviewModal(btn) {
+        if (reviewBusy) return;
         editingReviewId = btn.dataset.reviewId;
-        currentExistingImages = parseInt(btn.dataset.imageCount, 10) || 0; // Ambil jumlah foto lama
+        existingPhotos = Array.from(document.getElementById('review-' + editingReviewId).querySelectorAll('[data-review-photo]')).map(img => ({src: img.src, url: img.dataset.deleteUrl}));
+        currentExistingImages = existingPhotos.length; // Ambil jumlah foto lama
         const rating = parseInt(btn.dataset.rating, 10);
         const comment = btn.dataset.comment || "";
 
@@ -189,16 +235,19 @@
         document.getElementById('reviewModal').classList.replace('hidden', 'flex');
     }
 
-    function closeReviewModal() { // menutup modal tambah/edit
+    function closeReviewModal() {
+        if (reviewBusy) return; // menutup modal tambah/edit
         document.getElementById('reviewModal').classList.replace('flex', 'hidden');
     }
 
-    function openDeleteReviewModal(btn) { // dipanggil tombol Delete
+    function openDeleteReviewModal(btn) {
+        if (deleteBusy) return; // dipanggil tombol Delete
         deletingReviewId = btn.dataset.reviewId; // simpan id ulasan yang akan dihapus
         document.getElementById('deleteReviewModal').classList.replace('hidden', 'flex'); // tampilkan modal konfirmasi
     }
 
     function closeDeleteReviewModal() {
+        if (deleteBusy) return;
         document.getElementById('deleteReviewModal').classList.replace('flex', 'hidden');
     }
 
@@ -213,53 +262,71 @@
 
     let previewContainer, fileCountLabel, imageInput, pickPhotoLabel;
 
-    function renderPreviews() { //diisi nanti saat DOMContentLoaded
-        if (!previewContainer) return; //kalau elemen belum siap (halaman belum selesai dimuat), berhenti
-
-        previewContainer.innerHTML = ""; // hapus yang lama
-        const files = dataTransferFiles.files; // daftar foto yang sedang dipilih
-        const allowedSlots = Math.max(0, 3 - currentExistingImages);
-
-        if (files.length > 0) {
-            previewContainer.classList.remove("hidden");
-            fileCountLabel.innerText = `${files.length} photo(s) selected`;
-        } else {
-            previewContainer.classList.add("hidden");
-            fileCountLabel.innerText = allowedSlots === 0 
-                ? "Max photos reached (3/3)" 
-                : "No photos selected";
+    function renderPreviews() {
+        if (!previewContainer) return;
+        const generation = ++previewGeneration;
+        previewContainer.replaceChildren();
+        const files = Array.from(dataTransferFiles.files);
+        const total = existingPhotos.length + files.length;
+        currentExistingImages = existingPhotos.length;
+        previewContainer.classList.toggle('hidden', total === 0);
+        fileCountLabel.textContent = `${total}/3 photos (${existingPhotos.length} saved, ${files.length} new)`;
+        const full = total >= 3;
+        imageInput.disabled = full || reviewBusy;
+        pickPhotoLabel.classList.toggle('opacity-50', full);
+        pickPhotoLabel.classList.toggle('pointer-events-none', full);
+        function thumbnail(src, label, remove) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'relative w-20 h-20 rounded-xl overflow-hidden border border-gray-200';
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = label;
+            img.className = 'w-full h-full object-cover cursor-pointer';
+            img.onclick = () => { if (!reviewBusy) openImageLightbox(src); };
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = '×';
+            button.setAttribute('aria-label', 'Remove ' + label);
+            button.className = 'absolute top-1 right-1 bg-black/60 hover:bg-red-600 text-white rounded-full w-5 h-5 cursor-pointer';
+            button.onclick = remove;
+            button.disabled = reviewBusy;
+            wrapper.append(img, button);
+            previewContainer.append(wrapper);
         }
-
-        // Disable total tombol "Pilih Foto" menggunakan pointer-events-none jika sudah 3 foto
-        if (files.length >= allowedSlots || allowedSlots === 0) {
-            pickPhotoLabel.classList.add("opacity-50", "cursor-not-allowed", "pointer-events-none");
-            pickPhotoLabel.classList.remove("hover:bg-[#315D47]/20", "cursor-pointer");
-        } else {
-            pickPhotoLabel.classList.remove("opacity-50", "cursor-not-allowed", "pointer-events-none");
-            pickPhotoLabel.classList.add("hover:bg-[#315D47]/20", "cursor-pointer");
-        }
-
-        Array.from(files).forEach((file, index) => { // ubah FileList jadi array
+        existingPhotos.forEach(photo => thumbnail(photo.src, 'saved photo', () => removeExistingPhoto(photo)));
+        files.forEach((file, index) => {
             const reader = new FileReader();
-            reader.onload = function (e) {
-                const wrapper = document.createElement("div");
-                wrapper.className = "relative w-20 h-20 rounded-xl overflow-hidden border border-gray-200 shadow-xs bg-gray-50";
-                
-                wrapper.innerHTML = `
-                    <img src="${e.target.result}" class="w-full h-full object-cover">
-                    <button type="button" 
-                        onclick="removeSelectedImage(${index})" 
-                        class="absolute top-1 right-1 bg-black/60 hover:bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs transition cursor-pointer">
-                        ×
-                    </button>
-                `;
-                previewContainer.appendChild(wrapper);
+            reader.onload = () => {
+                if (generation === previewGeneration) thumbnail(reader.result, 'new photo', () => removeSelectedImage(index));
             };
             reader.readAsDataURL(file);
         });
     }
 
+    async function removeExistingPhoto(photo) {
+        if (reviewBusy || !confirm('Delete this photo permanently? Canceling the edit will not restore it.')) return;
+        const form = document.getElementById('reviewForm');
+        reviewBusy = true;
+        setFormBusy(form, true, 'Deleting photo...');
+        try {
+            const response = await fetch(photo.url, {method: 'POST', headers: {'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value}});
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.error || 'Failed to delete photo.');
+            document.getElementById('review-' + editingReviewId).outerHTML = data.html;
+            existingPhotos = existingPhotos.filter(item => item !== photo);
+            updateWriteReviewButton();
+            showFloatingToast('Photo deleted successfully!');
+        } catch (error) {
+            showFloatingToast('Failed to delete photo. Please try again.');
+        } finally {
+            reviewBusy = false;
+            setFormBusy(form, false);
+            renderPreviews();
+        }
+    }
+
     window.removeSelectedImage = function(index) { // menghapus satu foto;
+        if (reviewBusy) return;
         const dt = new DataTransfer(); // buat daftar baru yang masih kosong
         const currentFiles = dataTransferFiles.files; // daftar foto saat ini
 
@@ -275,6 +342,7 @@
     };
 
     document.addEventListener("DOMContentLoaded", function () {
+        updateWriteReviewButton();
         imageInput = document.getElementById("imageInput");
         previewContainer = document.getElementById("imagePreviewContainer");
         fileCountLabel = document.getElementById("fileCountLabel");
@@ -286,15 +354,19 @@
                 const allowedSlots = Math.max(0, 3 - currentExistingImages);
 
                 if (dataTransferFiles.files.length >= allowedSlots) {
-                    imageInput.value = "";
+                    imageInput.files = dataTransferFiles.files;
                     return;
                 }
 
-                const newFiles = Array.from(event.target.files);
+                const selected = Array.from(event.target.files);
+                const newFiles = selected.filter(file => file.size <= 2 * 1024 * 1024 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
+                if (newFiles.length !== selected.length) {
+                    showFloatingToast('Only JPG, PNG and WebP photos up to 2 MB each are allowed.');
+                }
 
                 if (dataTransferFiles.files.length + newFiles.length > allowedSlots) {
                     alert(`You can only add up to ${allowedSlots} photo(s)!`);
-                    imageInput.value = "";
+                    imageInput.files = dataTransferFiles.files;
                     return;
                 }
 
@@ -304,10 +376,11 @@
                 renderPreviews();
             });
         }
-        
+
         if (reviewForm) { // // pastikan form-nya ada (user login)
             reviewForm.addEventListener("submit", function (e) {
                 e.preventDefault();
+                if (reviewBusy) return;
 
                 if (selectedRating < 1) { // kalau belum memilih bintang
                     document.getElementById('ratingErrorMsg').classList.remove('hidden');
@@ -322,6 +395,8 @@
                     url = `/reviews/edit/${editingReviewId}/`;
                 }
 
+                reviewBusy = true;
+                setFormBusy(reviewForm, true, editingReviewId ? "Saving changes..." : "Posting review...");
                 fetch(url, { // kirim request ke server tanpa reload halaman
                     method: "POST",
                     body: formData,
@@ -330,7 +405,7 @@
                 .then(res => res.json()) // ubah balasan server (teks JSON) jadi objek JavaScript
                 .then(data => {
                     if (data.success) {
-                        closeReviewModal();
+                        document.getElementById("reviewModal").classList.replace("flex", "hidden");
                         if (editingReviewId) {
                             document.getElementById('review-' + editingReviewId).outerHTML = data.html;
                             showFloatingToast("Review updated successfully!");
@@ -339,19 +414,23 @@
                             document.getElementById('noReviewMsg')?.classList.add('hidden');
                             showFloatingToast("Review posted successfully!");
                         }
+                        updateWriteReviewButton();
                         // Update live rating header
                         if (data.review_count !== undefined) {
                             updateHeaderRatingStats(data.avg_rating, data.review_count);
                         }
                     } else {
-                        // Tambahkan baris ini agar modal tertutup saat terjadi error
-                        closeReviewModal();
                         showFloatingToast(data.error || "Failed to save the review.");
                     }
                 })
                 .catch(err => {
                     console.error("Fetch error:", err);
                     showFloatingToast("An unexpected error occurred. Please check your connection.");
+                })
+                .finally(() => {
+                    reviewBusy = false;
+                    setFormBusy(reviewForm, false);
+                    renderPreviews();
                 });
             });
         }
@@ -361,6 +440,9 @@
     if (deleteForm) {
         deleteForm.addEventListener("submit", function (e) {
             e.preventDefault();
+            if (deleteBusy) return;
+            deleteBusy = true;
+            setFormBusy(deleteForm, true, "Deleting...");
             fetch(`/reviews/delete/${deletingReviewId}/`, {
                 method: "POST",
                 headers: { "X-CSRFToken": document.querySelector('[name=csrfmiddlewaretoken]').value }
@@ -368,9 +450,10 @@
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
-                    closeDeleteReviewModal();
+                    document.getElementById("deleteReviewModal").classList.replace("flex", "hidden");
                     document.getElementById('review-' + deletingReviewId).remove();
                     showFloatingToast("Review deleted successfully!");
+                    updateWriteReviewButton();
 
                     // Update live rating header setelah review dihapus
                     if (data.review_count !== undefined) {
@@ -391,6 +474,10 @@
             .catch(err => {
                 console.error("Delete fetch error:", err);
                 showFloatingToast("Failed to delete review. Please check your connection.");
+            })
+            .finally(() => {
+                deleteBusy = false;
+                setFormBusy(deleteForm, false);
             });
         });
     }
@@ -398,7 +485,7 @@
     // Ganti fungsi showFloatingToast dengan z-index lebih tinggi (z-[100])
     function showFloatingToast(message) {
         let container = document.querySelector('.toast-container');
-        
+
         // Buat container otomatis jika belum ada di DOM
         if (!container) {
             container = document.createElement('div');

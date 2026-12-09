@@ -80,9 +80,13 @@ def add_review(request, recipe_id):
                 # Upload ke Cloudinary
                 upload_result = cloudinary.uploader.upload(img)
                 image_url = upload_result.get('secure_url')
-                
+
                 # Simpan URL Cloudinary ke database
-                ReviewImage.objects.create(review=review, image=image_url)
+                ReviewImage.objects.create(
+                    review=review,
+                    image=image_url,
+                    public_id=upload_result.get("public_id", ""),
+                )
             except Exception as e:
                 print(f"Cloudinary upload error: {e}")
                 continue
@@ -138,9 +142,13 @@ def edit_review(request, review_id):
                     # Upload ke Cloudinary dan ambil secure_url-nya
                     upload_result = cloudinary.uploader.upload(img)
                     image_url = upload_result.get('secure_url')
-                    
+
                     # Simpan URL Cloudinary ke model ReviewImage
-                    ReviewImage.objects.create(review=review, image=image_url)
+                    ReviewImage.objects.create(
+                        review=review,
+                        image=image_url,
+                        public_id=upload_result.get("public_id", ""),
+                    )
                 except Exception as e:
                     print(f"Cloudinary upload error: {e}")
                     continue
@@ -159,53 +167,58 @@ def edit_review(request, review_id):
         # Kirim HTML ulasan yang sudah diperbarui untuk menggantikan kartu lama di halaman
         html = render_to_string('reviews/_review_item.html', {'review': review}, request=request)
         return JsonResponse({'success': True, 'html': html, 'avg_rating': avg_val, 'review_count':stats['review_count']})
-    
+
     return JsonResponse({'success': False, 'error': 'Invalid method'}, status=400)
 
 
 # Hapus ulasan milik user yang sedang login
 @login_required(login_url='main:login')
 def delete_review(request, review_id):
-    review = get_object_or_404(Review, pk=review_id, user=request.user)
-
-    # Hanya boleh lewat POST supaya tidak terhapus hanya karena membuka sebuah link
     if request.method == 'POST':
-        # Simpan recipe sebelum ulasan dihapus
-        recipe = review.recipe
+        with transaction.atomic():
+            review = get_object_or_404(
+                Review.objects.select_for_update(),
+                pk=review_id,
+                user=request.user,
+            )
 
-        # Hapus foto-foto terkait dari Cloudinary-nya
-        for img in review.images.all():
-            if img.image:
-                try:
-                    # format URL: https://res.cloudinary.com/.../image/upload/v12345678/folder_name/filename.jpg
-                    url_parts = str(img.image).split('/')
-                    file_with_ext = url_parts[-1]
-                    file_name, _ = file_with_ext.rsplit('.', 1)
-                    
-                    if 'review_images' in str(img.image):
-                        public_id = f"review_images/{file_name}"
-                    else:
-                        public_id = file_name
-                    # delete file fisik yang ada di Cloudinary juga
-                    cloudinary.uploader.destroy(public_id)
-                except Exception as e:
-                    print(f"Cloudinary deletion error: {e}")
+            recipe = review.recipe
+            review.delete()
 
-        # Hapus data ulasan dari database (ReviewImage akan ikut terhapus otomatis karena CASCADE)
-        review.delete()
-
-        # Hitung avg rating n jumlah review terbaru untuk resep ini
         stats = Review.objects.filter(recipe=recipe).aggregate(
             avg_rating=Avg('rating'),
-            review_count=Count('id')
+            review_count=Count('id'),
         )
-        avg_val = round(stats['avg_rating'], 1) if stats['avg_rating'] else 0
+
+        avg_val = (
+            round(stats['avg_rating'], 1)
+            if stats['avg_rating']
+            else 0
+        )
+
         total_count = stats['review_count'] or 0
 
         return JsonResponse({
             'success': True,
             'avg_rating': avg_val,
-            'review_count': total_count
+            'review_count': total_count,
         })
-        
-    return JsonResponse({'success': False, 'error': 'Invalid method'}, status=400)
+
+    return JsonResponse({
+        'success': False,
+        'error': 'Invalid method',
+    }, status=400)
+
+
+@login_required(login_url='main:login')
+def delete_review_image(request, review_id, image_id):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Invalid method'}, status=405)
+    with transaction.atomic():
+        review = get_object_or_404(Review.objects.select_for_update(), pk=review_id, user=request.user)
+        image = get_object_or_404(ReviewImage, pk=image_id, review=review)
+        image.delete()
+        review.is_edited = True
+        review.save(update_fields=['is_edited', 'updated_at'])
+    html = render_to_string('reviews/_review_item.html', {'review': review}, request=request)
+    return JsonResponse({'success': True, 'html': html})

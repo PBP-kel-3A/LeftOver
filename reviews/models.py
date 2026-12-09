@@ -3,6 +3,9 @@ from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator, MaxValueValidator
 from recipes.models import Recipe
 from django.utils import timezone
+from django.db import transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 class Review(models.Model):
     # satu resep bisa punya banyak ulasan (One-to-Many)
@@ -74,5 +77,27 @@ class ReviewImage(models.Model):
     # kalau di deploy ke pws nanti harus upload ulang ulang gitu karena ga muncul lagi
     image = models.URLField(max_length=500)
 
+    # ID aset untuk penghapusan foto di Cloudinary
+    public_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
     def __str__(self):
         return f"Foto ulasan oleh {self.review.user.username}"
+
+
+@receiver(post_delete, sender=ReviewImage)
+def cleanup_review_image(sender, instance, using, **kwargs):
+    from .image_service import delete_cloudinary_images
+
+    public_id = instance.public_id
+
+    if not public_id:
+        return
+
+    transaction.on_commit(
+        lambda: delete_cloudinary_images([public_id]),
+        using=using,
+    )
