@@ -28,6 +28,8 @@ LIST_URL = "/api/pantry/"
 
 class PantryApiTestCase(TestCase):
     def setUp(self):
+        # Daftar bahan TheMealDB disimpan di cache; jangan bawa sisa dari tes lain.
+        cache.clear()
         self.today = timezone.localdate()
         self.alice = User.objects.create_user("alice", password="pw-alice-1")
         self.bob = User.objects.create_user("bob", password="pw-bob-1")

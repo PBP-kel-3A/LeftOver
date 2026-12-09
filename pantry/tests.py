@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import requests
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
@@ -30,10 +31,23 @@ def _offline(*args, **kwargs):
     raise requests.ConnectionError("tes tidak boleh memanggil TheMealDB")
 
 
-# Kalau catalog_ingredient_names() memanggil API TheMealDB, jaringan dimatikan di
-# tes supaya hasilnya sama di mana pun dijalankan (fungsi itu jatuh ke fallback
-# resep di database tes). Tidak berpengaruh bila services.py tidak memakai jaringan.
-offline_catalog = mock.patch("requests.get", new=_offline)
+def offline_catalog(cls):
+    """Matikan jaringan dan kosongkan cache sebelum tiap tes di kelas ini.
+
+    catalog_ingredient_names() memanggil TheMealDB lalu menyimpan hasilnya di
+    cache selama 24 jam. Tanpa cache.clear(), daftar asli yang tersimpan oleh tes
+    lain ikut terpakai di sini, jadi katalog buatan make_catalog() diabaikan.
+    Dengan jaringan dimatikan, fungsi itu jatuh ke fallback resep di database tes.
+    """
+    cls = mock.patch("requests.get", new=_offline)(cls)
+    original_setup = cls.setUp
+
+    def setUp(self):
+        cache.clear()
+        original_setup(self)
+
+    cls.setUp = setUp
+    return cls
 
 
 def make_item(user, name="Eggs", days=5, **kwargs):
